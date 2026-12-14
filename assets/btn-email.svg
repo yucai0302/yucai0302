@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="56" viewBox="0 0 320 56" fill="none" role="img" aria-label="EMAIL">
+  <rect x="0.5" y="0.5" width="319" height="55" rx="6" fill="#0d1117" stroke="#30363d"/>
+  <g transform="translate(124.7 20)" style="color:#f0883e"><rect x="0.7" y="2.9" width="16.6" height="12.2" rx="2.2" stroke="currentColor" stroke-width="1.4"/><path d="M1.6 4.4 9 10l7.4-5.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></g>
+  <text x="152.7" y="33" fill="#e6edf3" letter-spacing="1.1" font-size="12.0"
+        font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace">EMAIL</text>
+</svg>

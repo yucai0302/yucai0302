@@ -1,0 +1,42 @@
+{
+  "login": "yucai0302",
+  "prompt_user": "hancks",
+  "os": "Windows, macOS, Android",
+  "kernel": "AI Product Manager / Builder",
+  "shell": "TRAE, Claude Code, zsh",
+  "ide": "TRAE, Cursor, VS Code",
+  "languages_real": "Chinese, English",
+  "focus": [
+    ["Focus.AI:", "Agents, LLM Workflows, RAG, MCP"],
+    ["Focus.Product:", "PRD, Prototyping, Data"]
+  ],
+  "hobbies": "Photography, Reading, Running",
+  "email": "yucai0302@users.noreply.github.com",
+  "portfolio": {
+    "label": "vxjioqh5cp.feishuapp.com",
+    "url": "https://vxjioqh5cp.feishuapp.com/app/app_17cxz3jhzv6/timeline"
+  },
+  "buttons": [
+    {
+      "label": "PORTFOLIO",
+      "url": "https://vxjioqh5cp.feishuapp.com/app/app_17cxz3jhzv6/timeline",
+      "icon": "window",
+      "file": "btn-portfolio.svg",
+      "alt": "Portfolio"
+    },
+    {
+      "label": "GITHUB",
+      "url": "https://github.com/yucai0302",
+      "icon": "github",
+      "file": "btn-github.svg",
+      "alt": "GitHub"
+    },
+    {
+      "label": "EMAIL",
+      "url": "mailto:yucai0302@users.noreply.github.com",
+      "icon": "mail",
+      "file": "btn-email.svg",
+      "alt": "Email"
+    }
+  ]
+}
