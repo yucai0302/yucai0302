@@ -21,7 +21,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
@@ -228,7 +228,8 @@ def uptime(created_at: str) -> str:
 
 
 # ---------------------------------------------------------------- 点阵头像
-def halftone(avatar: Path | None, x: float, y: float, w: float, h: float, cols: int = 64) -> str:
+def halftone(avatar: Path | None, x: float, y: float, w: float, h: float, cols: int = 68) -> str:
+    """把图片转成点阵：白底自动抠掉，点大小跟着明暗走。"""
     if not avatar or not avatar.exists():
         return ""
     rows = max(1, round(cols * h / w))
@@ -239,26 +240,37 @@ def halftone(avatar: Path | None, x: float, y: float, w: float, h: float, cols: 
         nw = int(ih * target)
         left = (iw - nw) // 2
         im = im.crop((left, 0, left + nw, ih))
-    else:                                     # 过高 → 上下裁切（略偏上，保住人脸）
+    else:                                     # 过高 → 上下裁切（略偏上，保住主体）
         nh = int(iw / target)
-        top = int((ih - nh) * 0.3)
+        top = int((ih - nh) * 0.25)
         im = im.crop((0, top, iw, top + nh))
-    im = im.convert("L")
-    im = ImageOps.autocontrast(im, cutoff=1)
-    im = im.resize((cols, rows), Image.LANCZOS)
-    px = im.load()
+
+    gray = im.convert("L")
+    # 掩膜：饱和度高的（主体）或明显偏暗的（眼睛、手脚阴影）保留；
+    # 白底和脚下浅灰投影饱和度低、亮度高，会被排除
+    sat = im.convert("HSV").split()[1]
+    mask = Image.eval(sat, lambda v: 255 if v > 55 else 0)
+    dark = gray.point(lambda v: 255 if v < 205 else 0)
+    mask = ImageChops.lighter(mask, dark)
+
+    gray = gray.resize((cols, rows), Image.LANCZOS)
+    mask = mask.resize((cols, rows), Image.LANCZOS)
+    rgb = im.resize((cols, rows), Image.LANCZOS)
+    gp, mp, px = gray.load(), mask.load(), rgb.load()
+
     cw, ch = w / cols, h / rows
-    rmax = min(cw, ch) * 0.52
-    dark, light = (44, 104, 92), (243, 187, 152)  # teal -> peach 双色调
+    rmax = min(cw, ch) * 0.46
     parts = []
     for r in range(rows):
         for c in range(cols):
-            t = (px[c, r] / 255) ** 0.9
-            if t < 0.04:
+            if mp[c, r] < 110:                # 背景
                 continue
-            radius = rmax * (0.12 + 0.88 * t)
+            t = max((gp[c, r] / 255), 0.15) ** 0.95
+            radius = rmax * (0.74 + 0.26 * t)
+            base = px[c, r]
+            # 略微提亮，避免深色的手脚糊在暗背景里
             col = "#%02x%02x%02x" % tuple(
-                int(dark[i] + (light[i] - dark[i]) * t) for i in range(3)
+                min(255, int(base[i] * 1.12 + 10)) for i in range(3)
             )
             parts.append(
                 f'<circle cx="{x + cw * (c + 0.5):.1f}" cy="{y + ch * (r + 0.5):.1f}" '
@@ -271,9 +283,9 @@ def halftone(avatar: Path | None, x: float, y: float, w: float, h: float, cols: 
 FS = 11.0          # 字号
 CW = 6.6           # 等宽字符宽度估算
 LH = 16.5          # 行高
-LX = 360.0         # 标签列
-VX = 580.0         # 数值列
-K2 = 748.0         # 右列标签右边界
+LX = 316.0         # 标签列
+VX = 520.0         # 数值列
+K2 = 712.0         # 右列标签右边界
 RX = 850.0         # 右边界
 
 
@@ -360,7 +372,7 @@ def build_terminal(
     add(stat("Lines of Code:", f"~ {num(loc)}", f"{top_lang}:", f"{pct}%", y))
 
     height = y + 20
-    portrait = halftone(avatar, 36, 80, 300, 250)
+    portrait = halftone(avatar, 34, (height - 392) / 2, 250, 392)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="880" height="{height:.0f}" viewBox="0 0 880 {height:.0f}" fill="none" role="img" aria-label="{esc(LOGIN)} terminal card">
   <rect x="0.5" y="0.5" width="879" height="{height - 1:.0f}" rx="8" fill="{CARD}" stroke="{BORDER}"/>
   <text x="20" y="24" fill="{MUTED}" font-size="11.5" font-family="{MONO}">{esc(LOGIN)} / README.md</text>
@@ -516,26 +528,49 @@ def build_contrib(data: dict) -> str:
 
 
 # ---------------------------------------------------------------- 主流程
+def collect() -> tuple[dict, list, int, int, dict]:
+    """抓数据；失败时回退到上次缓存（API 限流时也能出图）。"""
+    cache_file = CACHE / "data.json"
+    try:
+        print(f"[1/5] 拉取 {LOGIN} 的资料…")
+        user = fetch_user()
+        repos = fetch_repos()
+        print(f"      仓库 {len(repos)} 个")
+
+        print("[2/5] 拉取提交 / PR 数…")
+        commits = fetch_commit_total()
+        prs = fetch_pr_total()
+        print(f"      commits={commits} prs={prs}")
+
+        print("[3/5] 拉取贡献热力图…")
+        contrib = fetch_contributions()
+        print(f"      一年内贡献 {contrib['total']}")
+
+        cache_file.write_text(
+            json.dumps(
+                {"user": user, "repos": repos, "commits": commits, "prs": prs, "contrib": contrib},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        return user, repos, commits, prs, contrib
+    except Exception as exc:  # noqa: BLE001
+        if not cache_file.exists():
+            raise
+        print(f"[warn] 拉取失败（{exc}），改用 .cache/data.json")
+        data = json.loads(cache_file.read_text(encoding="utf-8"))
+        return data["user"], data["repos"], data["commits"], data["prs"], data["contrib"]
+
+
 def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     CACHE.mkdir(parents=True, exist_ok=True)
 
-    print(f"[1/5] 拉取 {LOGIN} 的资料…")
-    user = fetch_user()
-    repos = fetch_repos()
-    print(f"      仓库 {len(repos)} 个")
-
-    print("[2/5] 拉取提交 / PR 数…")
-    commits = fetch_commit_total()
-    prs = fetch_pr_total()
-    print(f"      commits={commits} prs={prs}")
-
-    print("[3/5] 拉取贡献热力图…")
-    contrib = fetch_contributions()
-    print(f"      一年内贡献 {contrib['total']}")
+    user, repos, commits, prs, contrib = collect()
 
     print("[4/5] 渲染图形…")
-    avatar = fetch_avatar(user["avatar_url"])
+    local_portrait = ASSETS / "portrait-src.png"
+    avatar = local_portrait if local_portrait.exists() else fetch_avatar(user["avatar_url"])
     (ASSETS / "terminal.svg").write_text(
         build_terminal(user, repos, commits, prs, contrib["total"], avatar), encoding="utf-8"
     )
