@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -562,6 +563,21 @@ def collect() -> tuple[dict, list, int, int, dict]:
         return data["user"], data["repos"], data["commits"], data["prs"], data["contrib"]
 
 
+def bump_readme_version() -> str:
+    """给 README 里的 SVG 地址加内容版本号，绕开 GitHub camo 的 URL 级缓存。"""
+    hasher = hashlib.sha1()
+    for f in sorted(ASSETS.glob("*.svg")):
+        hasher.update(f.read_bytes())
+    ver = hasher.hexdigest()[:8]
+
+    readme = ROOT / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    new_text = re.sub(r"(assets/[\w.-]+\.svg)(\?v=[0-9a-f]+)?", rf"\1?v={ver}", text)
+    if new_text != text:
+        readme.write_text(new_text, encoding="utf-8")
+    return ver
+
+
 def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -579,7 +595,8 @@ def main() -> None:
         (ASSETS / btn["file"]).write_text(
             build_button(btn["label"], btn["icon"]), encoding="utf-8"
         )
-    print("[5/5] 完成 → assets/")
+    ver = bump_readme_version()
+    print(f"[5/5] 完成 → assets/（版本号 {ver}）")
 
 
 if __name__ == "__main__":
